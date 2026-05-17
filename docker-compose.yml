@@ -1,0 +1,60 @@
+version: "3.9"
+
+services:
+  # PostgreSQL database
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: clouddeploy
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # Express.js backend API
+  backend:
+    build:
+      context: ./backend
+      target: builder        # Use builder stage for dev (includes tsx)
+    command: npm run dev
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    environment:
+      PORT: 3001
+      NODE_ENV: development
+      DATABASE_URL: postgresql://postgres:password@db:5432/clouddeploy
+      CORS_ORIGIN: http://localhost:3000
+    volumes:
+      - ./backend/src:/app/src    # Hot-reload source files
+      - ./backend/prisma:/app/prisma
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Next.js frontend
+  frontend:
+    build:
+      context: ./frontend
+      target: deps             # Use deps stage for dev
+    command: npm run dev
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:3001
+    volumes:
+      - ./frontend/src:/app/src   # Hot-reload source files
+    depends_on:
+      - backend
+
+volumes:
+  postgres_data:

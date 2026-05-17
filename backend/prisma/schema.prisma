@@ -1,0 +1,43 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id          String       @id @default(cuid())
+  email       String       @unique
+  name        String?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  deployments Deployment[]
+
+  @@map("users")
+}
+
+model Deployment {
+  id        String           @id @default(cuid())
+  name      String
+  image     String
+  port      Int
+  status    DeploymentStatus @default(pending)
+  namespace String           @default("default")
+  replicas  Int              @default(1)
+  userId    String?
+  user      User?            @relation(fields: [userId], references: [id], onDelete: SetNull)
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  @@map("deployments")
+}
+
+enum DeploymentStatus {
+  pending
+  running
+  stopped
+  failed
+  deleting
+}
