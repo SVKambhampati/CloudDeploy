@@ -1,20 +1,35 @@
-import { Router, Request, Response } from "express";
+import { Router, Response } from "express";
 import { prisma } from "../lib/prisma";
+import { requireAuth, AuthedRequest } from "../middleware/auth";
 
 const router = Router();
 
-// GET /api/deployments — list all deployments
-router.get("/", async (_req: Request, res: Response) => {
+// All deployment routes require auth
+router.use(requireAuth);
+
+// GET /api/deployments — list deployments belonging to the signed-in user
+router.get("/", async (req: AuthedRequest, res: Response) => {
+  const user = await prisma.user.findUnique({ where: { clerkId: req.userId } });
+
+  if (!user) {
+    res.json({ success: true, data: [] });
+    return;
+  }
+
   const deployments = await prisma.deployment.findMany({
+    where: { userId: user.id },
     orderBy: { createdAt: "desc" },
   });
+
   res.json({ success: true, data: deployments });
 });
 
-// GET /api/deployments/:id — get single deployment
-router.get("/:id", async (req: Request, res: Response) => {
-  const deployment = await prisma.deployment.findUnique({
-    where: { id: req.params.id },
+// GET /api/deployments/:id
+router.get("/:id", async (req: AuthedRequest, res: Response) => {
+  const user = await prisma.user.findUnique({ where: { clerkId: req.userId } });
+
+  const deployment = await prisma.deployment.findFirst({
+    where: { id: req.params.id, userId: user?.id },
   });
 
   if (!deployment) {
@@ -25,8 +40,8 @@ router.get("/:id", async (req: Request, res: Response) => {
   res.json({ success: true, data: deployment });
 });
 
-// POST /api/deployments — create deployment (stub for Stage 3)
-router.post("/", async (req: Request, res: Response) => {
+// POST /api/deployments — create deployment for the signed-in user
+router.post("/", async (req: AuthedRequest, res: Response) => {
   const { name, image, port } = req.body;
 
   if (!name || !image || !port) {
@@ -37,22 +52,32 @@ router.post("/", async (req: Request, res: Response) => {
     return;
   }
 
+  // Upsert the user record in case the webhook hasn't fired yet
+  const user = await prisma.user.upsert({
+    where: { clerkId: req.userId! },
+    update: {},
+    create: { clerkId: req.userId!, email: "" },
+  });
+
   const deployment = await prisma.deployment.create({
     data: {
       name,
       image,
       port: Number(port),
       status: "pending",
+      userId: user.id,
     },
   });
 
   res.status(201).json({ success: true, data: deployment });
 });
 
-// DELETE /api/deployments/:id — delete deployment
-router.delete("/:id", async (req: Request, res: Response) => {
-  const deployment = await prisma.deployment.findUnique({
-    where: { id: req.params.id },
+// DELETE /api/deployments/:id
+router.delete("/:id", async (req: AuthedRequest, res: Response) => {
+  const user = await prisma.user.findUnique({ where: { clerkId: req.userId } });
+
+  const deployment = await prisma.deployment.findFirst({
+    where: { id: req.params.id, userId: user?.id },
   });
 
   if (!deployment) {

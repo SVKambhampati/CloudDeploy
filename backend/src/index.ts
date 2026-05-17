@@ -6,6 +6,7 @@ import morgan from "morgan";
 
 import healthRouter from "./routes/health";
 import deploymentsRouter from "./routes/deployments";
+import webhooksRouter from "./routes/webhooks";
 import { errorHandler } from "./middleware/errorHandler";
 
 const app = express();
@@ -32,6 +33,7 @@ app.use(express.urlencoded({ extended: true }));
 // Routes
 app.use("/api/health", healthRouter);
 app.use("/api/deployments", deploymentsRouter);
+app.use("/api/webhooks", webhooksRouter);
 
 // 404 handler
 app.use((_req, res) => {

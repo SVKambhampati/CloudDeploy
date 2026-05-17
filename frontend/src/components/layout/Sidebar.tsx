@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { UserButton, useUser } from "@clerk/nextjs";
 import {
   LayoutDashboard,
   Rocket,
@@ -24,6 +25,7 @@ const navItems = [
 
 export function Sidebar() {
   const pathname = usePathname();
+  const { user } = useUser();
 
   return (
     <aside className="flex h-screen w-60 flex-col border-r border-border bg-card">
@@ -67,13 +69,20 @@ export function Sidebar() {
         })}
       </nav>
 
-      {/* Footer */}
+      {/* Footer — Clerk UserButton */}
       <div className="border-t border-border p-4">
-        <div className="flex items-center gap-2 rounded-md px-2 py-2">
-          <div className="h-7 w-7 rounded-full bg-gradient-to-br from-blue-500 to-purple-600" />
+        <div className="flex items-center gap-3 px-2 py-1">
+          <UserButton
+            afterSignOutUrl="/sign-in"
+            appearance={{
+              elements: {
+                avatarBox: "h-7 w-7",
+              },
+            }}
+          />
           <div className="min-w-0">
             <p className="truncate text-xs font-medium text-foreground">
-              dev@clouddeploy.io
+              {user?.primaryEmailAddress?.emailAddress ?? "Loading..."}
             </p>
             <p className="text-[10px] text-muted-foreground">Free plan</p>
           </div>

@@ -9,8 +9,10 @@ datasource db {
 
 model User {
   id          String       @id @default(cuid())
+  clerkId     String       @unique  // Clerk user ID — primary link between Clerk and our DB
   email       String       @unique
   name        String?
+  imageUrl    String?
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
   deployments Deployment[]
