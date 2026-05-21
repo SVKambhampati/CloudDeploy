@@ -1,9 +1,5 @@
 import { Request, Response, NextFunction } from "express";
-import { createClerkClient } from "@clerk/backend";
-
-const clerk = createClerkClient({
-  secretKey: process.env.CLERK_SECRET_KEY,
-});
+import { verifyToken } from "@clerk/backend";
 
 // Attaches the verified Clerk userId to req for downstream use
 export interface AuthedRequest extends Request {
@@ -25,7 +21,9 @@ export async function requireAuth(
   const token = authHeader.slice(7);
 
   try {
-    const payload = await clerk.verifyToken(token);
+    const payload = await verifyToken(token, {
+      secretKey: process.env.CLERK_SECRET_KEY!,
+    });
     req.userId = payload.sub;
     next();
   } catch {

@@ -1,0 +1,69 @@
+{
+  "name": "CloudDeploy",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu-22.04",
+
+  // Request a machine with enough headroom for minikube + 3 compose services.
+  // GitHub Codespaces: set machine type to 4-core (8 GB) in repo settings.
+  "hostRequirements": {
+    "cpus": 4,
+    "memory": "8gb",
+    "storage": "32gb"
+  },
+
+  "features": {
+    // Full Docker daemon + Compose v2 inside the devcontainer
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {
+      "moby": true,
+      "dockerDashComposeVersion": "v2"
+    },
+    // kubectl + minikube binaries (no Helm needed)
+    "ghcr.io/devcontainers/features/kubectl-helm-minikube:1": {
+      "version": "latest",
+      "helm": "none",
+      "minikube": "latest"
+    },
+    // Node 20 for running scripts and IDE tooling outside of containers
+    "ghcr.io/devcontainers/features/node:1": {
+      "version": "20"
+    }
+  },
+
+  // Forward the two app ports; open the frontend automatically in the Simple Browser
+  "forwardPorts": [3000, 3001],
+  "portsAttributes": {
+    "3000": {
+      "label": "Frontend (Next.js)",
+      "onAutoForward": "openPreview"
+    },
+    "3001": {
+      "label": "Backend API (Express)",
+      "onAutoForward": "notify"
+    }
+  },
+
+  // Runs every time the Codespace (re)starts — idempotent
+  "postStartCommand": "bash .devcontainer/postStart.sh",
+
+  // Pull Clerk credentials from Codespaces secrets.
+  // Set them at: github.com/<you>/settings/codespaces → Secrets
+  "remoteEnv": {
+    "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY": "${localEnv:NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY}",
+    "CLERK_SECRET_KEY": "${localEnv:CLERK_SECRET_KEY}"
+  },
+
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "dbaeumer.vscode-eslint",
+        "esbenp.prettier-vscode",
+        "bradlc.vscode-tailwindcss",
+        "ms-kubernetes-tools.vscode-kubernetes-tools",
+        "Prisma.prisma",
+        "ms-azuretools.vscode-docker"
+      ],
+      "settings": {
+        "terminal.integrated.defaultProfile.linux": "bash"
+      }
+    }
+  }
+}

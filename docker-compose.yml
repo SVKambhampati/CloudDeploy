@@ -28,14 +28,22 @@ services:
     restart: unless-stopped
     ports:
       - "3001:3001"
+    # Needed on Linux / GitHub Codespaces (Docker-in-Docker) so that
+    # host.docker.internal resolves to the devcontainer host where minikube
+    # forwards its API server port.  Harmless on Docker Desktop for Mac.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     environment:
       PORT: 3001
       NODE_ENV: development
       DATABASE_URL: postgresql://postgres:password@db:5432/clouddeploy
       CORS_ORIGIN: http://localhost:3000
+      CLERK_SECRET_KEY: ${CLERK_SECRET_KEY}
     volumes:
       - ./backend/src:/app/src    # Hot-reload source files
       - ./backend/prisma:/app/prisma
+      - ~/.kube:/root/.kube:ro
+      - ~/.minikube:/root/.minikube:ro
     depends_on:
       db:
         condition: service_healthy
@@ -51,8 +59,17 @@ services:
       - "3000:3000"
     environment:
       NEXT_PUBLIC_API_URL: http://localhost:3001
+      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY}
+      CLERK_SECRET_KEY: ${CLERK_SECRET_KEY}
+      NEXT_PUBLIC_CLERK_SIGN_IN_URL: /sign-in
+      NEXT_PUBLIC_CLERK_SIGN_UP_URL: /sign-up
+      NEXT_PUBLIC_CLERK_AFTER_SIGN_IN_URL: /dashboard
+      NEXT_PUBLIC_CLERK_AFTER_SIGN_UP_URL: /dashboard
     volumes:
-      - ./frontend/src:/app/src   # Hot-reload source files
+      - ./frontend/src:/app/src
+      - ./frontend/tsconfig.json:/app/tsconfig.json
+      - ./frontend/tailwind.config.ts:/app/tailwind.config.ts
+      - ./frontend/postcss.config.js:/app/postcss.config.js
     depends_on:
       - backend
 

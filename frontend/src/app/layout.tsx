@@ -1,28 +1,31 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import { JetBrains_Mono } from "next/font/google";
 import { ClerkProvider } from "@clerk/nextjs";
 import "./globals.css";
 
-const inter = Inter({ subsets: ["latin"] });
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ["latin"],
+  variable: "--font-mono",
+  weight: ["300", "400", "500", "600"],
+});
 
 export const metadata: Metadata = {
   title: "CloudDeploy",
   description: "Kubernetes deployment platform",
 };
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <ClerkProvider
       appearance={{
-        variables: { colorBackground: "#0a0a0a", colorInputBackground: "#111111", colorText: "#fafafa" },
+        variables: {
+          fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', sans-serif",
+          borderRadius: "4px",
+        },
       }}
     >
       <html lang="en" className="dark">
-        <body className={inter.className}>{children}</body>
+        <body className={`${jetbrainsMono.variable}`}>{children}</body>
       </html>
     </ClerkProvider>
   );
