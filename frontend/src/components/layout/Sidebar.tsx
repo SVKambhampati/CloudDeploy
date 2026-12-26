@@ -3,24 +3,11 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { UserButton, useUser } from "@clerk/nextjs";
-import {
-  LayoutDashboard,
-  Rocket,
-  Server,
-  ScrollText,
-  Settings,
-  Cloud,
-  Activity,
-} from "lucide-react";
+import { LayoutDashboard, Cloud } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const navItems = [
   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
-  { label: "Deployments", href: "/dashboard/deployments", icon: Rocket },
-  { label: "Clusters", href: "/dashboard/clusters", icon: Server },
-  { label: "Monitoring", href: "/dashboard/monitoring", icon: Activity },
-  { label: "Logs", href: "/dashboard/logs", icon: ScrollText },
-  { label: "Settings", href: "/dashboard/settings", icon: Settings },
 ];
 
 export function Sidebar() {
@@ -73,7 +60,6 @@ export function Sidebar() {
       <div className="border-t border-border p-4">
         <div className="flex items-center gap-3 px-2 py-1">
           <UserButton
-            afterSignOutUrl="/sign-in"
             appearance={{
               elements: {
                 avatarBox: "h-7 w-7",
@@ -84,7 +70,6 @@ export function Sidebar() {
             <p className="truncate text-xs font-medium text-foreground">
               {user?.primaryEmailAddress?.emailAddress ?? "Loading..."}
             </p>
-            <p className="text-[10px] text-muted-foreground">Free plan</p>
           </div>
         </div>
       </div>

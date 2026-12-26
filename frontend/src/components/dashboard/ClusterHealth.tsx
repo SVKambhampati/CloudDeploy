@@ -1,34 +1,10 @@
-import { Cpu, HardDrive, Wifi, CheckCircle2, AlertCircle } from "lucide-react";
+import { Cpu, HardDrive, Boxes, CheckCircle2, AlertCircle } from "lucide-react";
+import type { Cluster } from "@/lib/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
-interface HealthMetric {
-  label: string;
-  value: number; // percentage 0-100
-  unit?: string;
-}
-
-interface ClusterNode {
-  name: string;
-  status: "ready" | "notReady";
-  role: "control-plane" | "worker";
-  cpu: number;
-  memory: number;
-}
-
-const MOCK_NODES: ClusterNode[] = [
-  {
-    name: "minikube",
-    status: "ready",
-    role: "control-plane",
-    cpu: 42,
-    memory: 67,
-  },
-  { name: "node-worker-01", status: "ready", role: "worker", cpu: 28, memory: 54 },
-  { name: "node-worker-02", status: "ready", role: "worker", cpu: 71, memory: 81 },
-];
-
-function UsageBar({ value, warn = 70, crit = 90 }: { value: number; warn?: number; crit?: number }) {
+function UsageBar({ value, warn = 70, crit = 90 }: { value: number | null; warn?: number; crit?: number }) {
+  if (value == null) return <span className="text-[10px] text-muted-foreground">no metrics-server</span>;
   const color =
     value >= crit
       ? "bg-red-500"
@@ -51,8 +27,21 @@ function UsageBar({ value, warn = 70, crit = 90 }: { value: number; warn?: numbe
   );
 }
 
-export function ClusterHealth() {
-  const allReady = MOCK_NODES.every((n) => n.status === "ready");
+export function ClusterHealth({ cluster }: { cluster: Cluster | null }) {
+  if (!cluster) {
+    return (
+      <Card>
+        <CardHeader className="pb-4"><CardTitle className="text-sm font-semibold">Cluster Health</CardTitle></CardHeader>
+        <CardContent><p className="text-sm text-muted-foreground">Cluster unreachable from the API server.</p></CardContent>
+      </Card>
+    );
+  }
+  const nodes = cluster.nodes;
+  const allReady = nodes.every((n) => n.ready);
+  const avg = (k: "cpuPct" | "memPct") => {
+    const v = nodes.map((n) => n[k]).filter((x): x is number => x != null);
+    return v.length ? `${Math.round(v.reduce((a, b) => a + b, 0) / v.length)}%` : "—";
+  };
 
   return (
     <Card>
@@ -81,9 +70,9 @@ export function ClusterHealth() {
         {/* Summary metrics */}
         <div className="grid grid-cols-3 gap-3">
           {[
-            { icon: Cpu, label: "CPU", value: "47%", color: "text-blue-400" },
-            { icon: HardDrive, label: "Memory", value: "67%", color: "text-purple-400" },
-            { icon: Wifi, label: "Network", value: "12ms", color: "text-emerald-400" },
+            { icon: Cpu, label: "CPU", value: avg("cpuPct"), color: "text-blue-400" },
+            { icon: HardDrive, label: "Memory", value: avg("memPct"), color: "text-purple-400" },
+            { icon: Boxes, label: `Pods (${cluster.pods.namespaces} ns)`, value: `${cluster.pods.running}/${cluster.pods.total}`, color: "text-emerald-400" },
           ].map(({ icon: Icon, label, value, color }) => (
             <div
               key={label}
@@ -103,14 +92,14 @@ export function ClusterHealth() {
           <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
             Nodes
           </p>
-          {MOCK_NODES.map((node) => (
+          {nodes.map((node) => (
             <div key={node.name} className="rounded-lg border border-border p-3">
               <div className="mb-2.5 flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <div
                     className={cn(
                       "h-1.5 w-1.5 rounded-full",
-                      node.status === "ready" ? "bg-emerald-500" : "bg-red-500"
+                      node.ready ? "bg-emerald-500" : "bg-red-500"
                     )}
                   />
                   <span className="font-mono text-xs font-medium text-foreground">
@@ -118,17 +107,17 @@ export function ClusterHealth() {
                   </span>
                 </div>
                 <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
-                  {node.role}
+                  {node.roles.join(", ") || "worker"}
                 </span>
               </div>
               <div className="space-y-1.5">
                 <div className="flex items-center gap-2">
                   <span className="w-12 text-[10px] text-muted-foreground">CPU</span>
-                  <UsageBar value={node.cpu} />
+                  <UsageBar value={node.cpuPct} />
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="w-12 text-[10px] text-muted-foreground">Mem</span>
-                  <UsageBar value={node.memory} />
+                  <UsageBar value={node.memPct} />
                 </div>
               </div>
             </div>

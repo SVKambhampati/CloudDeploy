@@ -1,85 +1,85 @@
-import {
-  Rocket,
-  CheckCircle2,
-  XCircle,
-  PauseCircle,
-  Server,
-} from "lucide-react";
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { Rocket, Timer, Undo2, ShieldCheck } from "lucide-react";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { StatsCard } from "@/components/dashboard/StatsCard";
 import { DeploymentTable } from "@/components/dashboard/DeploymentTable";
 import { ClusterHealth } from "@/components/dashboard/ClusterHealth";
+import { NewDeploymentForm } from "@/components/dashboard/NewDeploymentForm";
+import { useApi, seconds, type Cluster, type Deployment, type Stats } from "@/lib/api";
 
 export default function DashboardPage() {
+  const api = useApi();
+  const [stats, setStats] = useState<Stats | null>(null);
+  const [deployments, setDeployments] = useState<Deployment[] | null>(null);
+  const [cluster, setCluster] = useState<Cluster | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const refresh = useCallback(async () => {
+    try {
+      const [s, d] = await Promise.all([api.stats(), api.deployments.list()]);
+      setStats(s);
+      setDeployments(d);
+      setError(null);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+    api.cluster().then(setCluster, () => setCluster(null));
+  }, [api]);
+
+  const rollingOut = deployments?.some((d) => d.releases[0]?.status === "in_progress");
+
+  useEffect(() => {
+    refresh();
+    const t = setInterval(refresh, rollingOut ? 1500 : 10000);
+    return () => clearInterval(t);
+  }, [refresh, rollingOut]);
+
+  const running = stats?.deployments.running ?? 0;
+  const total = Object.values(stats?.deployments ?? {}).reduce((a, b) => a + (b ?? 0), 0);
+
   return (
-    <DashboardLayout
-      title="Dashboard"
-      description="Overview of your deployments and cluster health"
-    >
+    <DashboardLayout title="Dashboard" description="Every number here comes from your cluster and your release history">
       <div className="space-y-6">
-        {/* Stats row */}
+        {error && (
+          <p role="alert" className="rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+            {error}
+          </p>
+        )}
+
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <StatsCard title="Running" value={stats ? `${running} / ${total}` : "—"} icon={Rocket} accentColor="green" subtitle="deployments serving traffic" />
+          <StatsCard title="Median deploy" value={seconds(stats?.medianDeployMs)} icon={Timer} accentColor="blue" subtitle="API call → all replicas ready" />
           <StatsCard
-            title="Total Deployments"
-            value={24}
-            icon={Rocket}
-            accentColor="blue"
-            trend={{ value: 12, label: "vs last month" }}
-          />
-          <StatsCard
-            title="Running"
-            value={18}
-            icon={CheckCircle2}
-            accentColor="green"
-            trend={{ value: 5, label: "vs last week" }}
-          />
-          <StatsCard
-            title="Stopped"
-            value={4}
-            icon={PauseCircle}
+            title="Auto-rollbacks"
+            value={stats?.autoRollbacks ?? "—"}
+            icon={Undo2}
             accentColor="amber"
-            subtitle="2 scheduled"
+            subtitle={stats?.medianRecoveryMs != null ? `median recovery ${seconds(stats.medianRecoveryMs)}` : "bad releases caught"}
           />
           <StatsCard
-            title="Failed"
-            value={2}
-            icon={XCircle}
-            accentColor="red"
-            trend={{ value: -33, label: "vs last week" }}
+            title="Release success"
+            value={stats?.successRate != null ? `${Math.round(stats.successRate * 100)}%` : "—"}
+            icon={ShieldCheck}
+            accentColor="purple"
+            subtitle={`${stats?.releases ?? 0} releases recorded`}
           />
         </div>
 
-        {/* Activity + Cluster grid */}
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-          {/* Deployment table spans 2 cols */}
-          <div className="lg:col-span-2">
-            <DeploymentTable />
+          <div className="space-y-6 lg:col-span-2">
+            <NewDeploymentForm onCreate={async (body) => { await api.deployments.create(body); await refresh(); }} />
+            <DeploymentTable
+              deployments={deployments}
+              onRefresh={refresh}
+              onRelease={async (id, image) => { await api.deployments.release(id, image); await refresh(); }}
+              onDelete={async (id) => { await api.deployments.delete(id); await refresh(); }}
+            />
           </div>
-
-          {/* Cluster health in the right column */}
           <div className="lg:col-span-1">
-            <ClusterHealth />
+            <ClusterHealth cluster={cluster} />
           </div>
-        </div>
-
-        {/* Quick stats footer */}
-        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-          {[
-            { label: "Cluster Nodes", value: "3 / 3 ready", color: "text-emerald-400" },
-            { label: "Namespaces", value: "4 active", color: "text-blue-400" },
-            { label: "Total Pods", value: "31 running", color: "text-purple-400" },
-            { label: "Avg Uptime", value: "99.7%", color: "text-emerald-400" },
-          ].map(({ label, value, color }) => (
-            <div
-              key={label}
-              className="rounded-xl border border-border bg-card p-4 transition-colors hover:border-border/80"
-            >
-              <p className="text-xs text-muted-foreground">{label}</p>
-              <p className={`mt-1 font-mono text-sm font-semibold ${color}`}>
-                {value}
-              </p>
-            </div>
-          ))}
         </div>
       </div>
     </DashboardLayout>

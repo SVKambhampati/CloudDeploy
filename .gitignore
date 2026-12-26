@@ -33,3 +33,6 @@ backend/node_modules/.prisma/
 
 # Next.js cache
 frontend/.next/cache/
+
+# TypeScript incremental build info
+*.tsbuildinfo

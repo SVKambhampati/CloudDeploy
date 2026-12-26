@@ -1,0 +1,53 @@
+{
+  "measuredAt": "2026-12-26T03:21:20.914Z",
+  "cluster": {
+    "nodes": 1,
+    "kubelet": "v1.35.1",
+    "host": "Darwin arm64, 10 CPU"
+  },
+  "deploy": {
+    "runs": [
+      1650,
+      2143,
+      1089,
+      1091,
+      1078
+    ],
+    "p50Ms": 1091,
+    "p95Ms": 2143
+  },
+  "upgradePlain": {
+    "ok": 29361,
+    "fail": 71,
+    "rolloutsMs": [
+      3714,
+      3665,
+      3134
+    ]
+  },
+  "upgradeHardened": {
+    "ok": 64876,
+    "fail": 0,
+    "rolloutsMs": [
+      3164,
+      4169,
+      3142
+    ]
+  },
+  "badImage": {
+    "status": "rolled_back",
+    "durationMs": 3151,
+    "reason": "ErrImagePull: Error response from daemon: manifest for nginx:0.0.0-does-not-exist not found: manifest unknown: manifest unknown",
+    "rollbackMs": 610,
+    "ok": 57085,
+    "fail": 0
+  },
+  "crashLoop": {
+    "status": "rolled_back",
+    "durationMs": 3135,
+    "reason": "CrashLoopBackOff: back-off 10s restarting failed container=app pod=bench-crashloop-6b9df7d97d-kv2ck_cd-bench(01473133-e477-42bd-a6c0-c6255b66b51b)",
+    "rollbackMs": 540,
+    "ok": 49845,
+    "fail": 0
+  }
+}

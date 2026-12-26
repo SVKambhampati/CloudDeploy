@@ -1,11 +1,23 @@
+"use client";
+
+import { useAuth } from "@clerk/nextjs";
+import { useMemo } from "react";
+
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001";
 
-export type DeploymentStatus =
-  | "pending"
-  | "running"
-  | "stopped"
-  | "failed"
-  | "deleting";
+export type DeploymentStatus = "pending" | "running" | "stopped" | "failed" | "deleting";
+export type ReleaseStatus = "in_progress" | "succeeded" | "rolled_back" | "failed";
+
+export interface Release {
+  id: string;
+  image: string;
+  status: ReleaseStatus;
+  reason: string | null;
+  durationMs: number | null;
+  rollbackMs: number | null;
+  createdAt: string;
+  finishedAt: string | null;
+}
 
 export interface Deployment {
   id: string;
@@ -15,39 +27,51 @@ export interface Deployment {
   status: DeploymentStatus;
   namespace: string;
   replicas: number;
-  userId: string | null;
   createdAt: string;
-  updatedAt: string;
+  releases: Release[]; // latest first
 }
 
-async function request<T>(
-  path: string,
-  options?: RequestInit
-): Promise<{ success: boolean; data: T }> {
-  const res = await fetch(`${API_BASE}${path}`, {
-    headers: { "Content-Type": "application/json" },
-    ...options,
-  });
-
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ error: "Request failed" }));
-    throw new Error(err.error || "Request failed");
-  }
-
-  return res.json();
+export interface Stats {
+  deployments: Partial<Record<DeploymentStatus, number>>;
+  releases: number;
+  successRate: number | null;
+  medianDeployMs: number | null;
+  autoRollbacks: number;
+  medianRecoveryMs: number | null;
 }
 
-export const api = {
-  health: () => request<{ status: string; services: Record<string, string> }>("/api/health"),
-  deployments: {
-    list: () => request<Deployment[]>("/api/deployments"),
-    get: (id: string) => request<Deployment>(`/api/deployments/${id}`),
-    create: (body: { name: string; image: string; port: number }) =>
-      request<Deployment>("/api/deployments", {
-        method: "POST",
-        body: JSON.stringify(body),
-      }),
-    delete: (id: string) =>
-      request<void>(`/api/deployments/${id}`, { method: "DELETE" }),
-  },
-};
+export interface Cluster {
+  nodes: { name: string; ready: boolean; roles: string[]; version?: string; cpuPct: number | null; memPct: number | null }[];
+  pods: { total: number; running: number; namespaces: number };
+}
+
+/** API client that attaches the signed-in user's Clerk session token. */
+export function useApi() {
+  const { getToken } = useAuth();
+  return useMemo(() => {
+    async function request<T>(path: string, options?: RequestInit): Promise<T> {
+      const token = await getToken();
+      const res = await fetch(`${API_BASE}${path}`, {
+        ...options,
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      });
+      const body = await res.json().catch(() => ({ error: `Request failed (${res.status})` }));
+      if (!res.ok) throw new Error(body.error || "Request failed");
+      return body.data as T;
+    }
+    return {
+      stats: () => request<Stats>("/api/stats"),
+      cluster: () => request<Cluster>("/api/cluster"),
+      deployments: {
+        list: () => request<Deployment[]>("/api/deployments"),
+        create: (body: { name: string; image: string; port: number; replicas: number }) =>
+          request<Deployment>("/api/deployments", { method: "POST", body: JSON.stringify(body) }),
+        release: (id: string, image: string) =>
+          request<Release>(`/api/deployments/${id}/releases`, { method: "POST", body: JSON.stringify({ image }) }),
+        delete: (id: string) => request<void>(`/api/deployments/${id}`, { method: "DELETE" }),
+      },
+    };
+  }, [getToken]);
+}
+
+export const seconds = (ms: number | null | undefined) => (ms == null ? "—" : `${(ms / 1000).toFixed(1)}s`);
