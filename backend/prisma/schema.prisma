@@ -30,10 +30,36 @@ model Deployment {
   replicas  Int              @default(1)
   userId    String?
   user      User?            @relation(fields: [userId], references: [id], onDelete: SetNull)
+  releases  Release[]
   createdAt DateTime         @default(now())
   updatedAt DateTime         @updatedAt
 
+  @@unique([namespace, name]) // name is the Kubernetes object name
   @@map("deployments")
+}
+
+// One attempt to roll a Deployment to an image, with what actually happened.
+model Release {
+  id           String        @id @default(cuid())
+  deploymentId String
+  deployment   Deployment    @relation(fields: [deploymentId], references: [id], onDelete: Cascade)
+  image        String
+  status       ReleaseStatus @default(in_progress)
+  reason       String?
+  durationMs   Int?
+  rollbackMs   Int?
+  createdAt    DateTime      @default(now())
+  finishedAt   DateTime?
+
+  @@index([deploymentId, createdAt])
+  @@map("releases")
+}
+
+enum ReleaseStatus {
+  in_progress
+  succeeded
+  rolled_back
+  failed
 }
 
 enum DeploymentStatus {

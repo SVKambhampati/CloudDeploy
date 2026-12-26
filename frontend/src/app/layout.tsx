@@ -17,8 +17,9 @@ export default function RootLayout({
 }) {
   return (
     <ClerkProvider
+      afterSignOutUrl="/sign-in"
       appearance={{
-        variables: { colorBackground: "#0a0a0a", colorInputBackground: "#111111", colorText: "#fafafa" },
+        variables: { colorBackground: "#0a0a0a", colorInput: "#111111", colorForeground: "#fafafa" },
       }}
     >
       <html lang="en" className="dark">
