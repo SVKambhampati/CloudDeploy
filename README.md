@@ -2,7 +2,7 @@
 
 A Kubernetes-based deployment platform — deploy Dockerized applications through a modern web dashboard.
 
-> **Stage 3 complete:** Real Kubernetes deployments with health-checked rolling updates, automatic rollback, live cluster health, and a rollout benchmark.
+> **Stage 5 complete:** Real Kubernetes deployments with health-checked rolling updates and automatic rollback, cluster monitoring with warning events, live pod log streaming, and one-click GitHub Codespaces.
 
 ---
 
@@ -15,6 +15,7 @@ clouddeploy/
 │   ├── prisma/        # PostgreSQL schema
 │   ├── scripts/       # bench.ts — rollout benchmark
 │   └── bench/         # benchmark results
+├── .devcontainer/     # GitHub Codespaces: Docker-in-Docker + minikube + compose
 ├── docker-compose.yml # Local dev stack (DB + backend + frontend)
 └── README.md
 ```
@@ -45,6 +46,11 @@ Creating a deployment, or posting a new image to an existing one, starts a **rel
 - **Automatic rollback** — a failed release re-applies the last successful image.
 - Every release is recorded with its outcome, duration and rollback time; the dashboard stats are computed from these.
 
+### Monitoring and logs
+
+- The dashboard's **Cluster Health** card shows node readiness and CPU/memory (from metrics-server), plus pod counts. A **Warning events** card lists recent Kubernetes warnings (failed pulls, crash loops, failed probes) for *your* deployments only.
+- The **Logs** page (`/dashboard/logs`, or the log icon on any deployment) streams a pod's output live over Server-Sent Events, with a level-coloured view, filter, follow/pause, and a 5,000-line cap. You can only stream pods that belong to your own deployments.
+
 ### Benchmark
 
 `npm run bench` (in `backend/`) runs the rollout engine against the cluster your kubeconfig points at, in a `cd-bench` namespace, with an in-cluster load generator. Results go to `backend/bench/results.json`. It needs `nginx:1.27-alpine`, `nginx:1.28-alpine` and `busybox:1.37` to be pullable.
@@ -62,7 +68,7 @@ Latest run (local minikube, single run):
 
 ## Local Development (no Docker)
 
-**Prerequisites:** Node.js 20+, PostgreSQL 16, a Clerk application, and a local Kubernetes cluster (e.g. minikube) with `kubectl` configured.
+**Prerequisites:** Node.js 22+, PostgreSQL 16, a Clerk application, and a local Kubernetes cluster (e.g. minikube) with `kubectl` configured.
 
 ### 1. Start a cluster
 
@@ -119,7 +125,14 @@ Point a Clerk webhook at `POST /api/webhooks/clerk` to sync user name, email and
 
 ## Local Development (Docker)
 
-**Prerequisites:** Docker
+**Prerequisites:** Docker, a running minikube cluster on the same machine.
+
+Put your Clerk keys in a `.env` file at the repo root (compose reads it):
+
+```env
+NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=<your_clerk_publishable_key>
+CLERK_SECRET_KEY=<your_clerk_secret_key>
+```
 
 ```bash
 docker compose up --build
@@ -128,7 +141,15 @@ docker compose exec backend npx prisma db push
 
 Visit **http://localhost:3000**
 
-> **Note:** the compose file doesn't yet pass Clerk keys or a kubeconfig to the backend container, so sign-in and deployments only work with the no-Docker setup above.
+The backend container mounts your `~/.kube` and `~/.minikube` read-only and, with `K8S_IN_DOCKER=1`, points the kubeconfig at `host.docker.internal` so it can reach minikube on the host. TLS verification is skipped in that mode, so it's for local dev only.
+
+---
+
+## GitHub Codespaces
+
+1. Add `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY` (and optionally `CLERK_WEBHOOK_SECRET`) as Codespaces secrets for this repo.
+2. Create a codespace on a **4-core / 8 GB** machine.
+3. `.devcontainer/postStart.sh` writes `.env`, starts minikube, brings up compose, syncs the database schema, and connects minikube to the compose network so the backend can reach it. The frontend opens on port 3000.
 
 ---
 
@@ -139,13 +160,15 @@ All endpoints except `/api/health` and `/api/webhooks/clerk` require a Clerk ses
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/api/health` | Service health + DB status |
-| GET | `/api/cluster` | Live node and pod state from the Kubernetes API |
+| GET | `/api/cluster` | Live node and pod state, plus recent Warning events for your deployments |
 | GET | `/api/stats` | Signed-in user's deployment and release stats |
 | GET | `/api/deployments` | List your deployments |
 | GET | `/api/deployments/:id` | Get a single deployment |
 | POST | `/api/deployments` | Create a deployment and roll it out (202) |
 | GET | `/api/deployments/:id/releases` | Last 50 releases for a deployment |
 | POST | `/api/deployments/:id/releases` | Roll to a new image; auto-rolls back on failure (202) |
+| GET | `/api/deployments/:id/pods` | The deployment's pods, live from the cluster |
+| GET | `/api/deployments/:id/logs?pod=<name>&lines=200` | Server-Sent Events stream of one of its pods (`event: line` / `end` / `error`) |
 | DELETE | `/api/deployments/:id` | Remove the Kubernetes objects, then the record |
 | POST | `/api/webhooks/clerk` | Clerk user sync (Svix-signed) |
 
@@ -246,8 +269,8 @@ NEXT_PUBLIC_CLERK_AFTER_SIGN_UP_URL=/dashboard
 | 1 | ✅ Done | Project setup + dashboard UI |
 | 2 | ✅ Done | Authentication (Clerk) |
 | 3 | ✅ Done | Kubernetes deployment engine, rolling deploys, automatic rollback, cluster health |
-| 4 | 🔜 | Kubernetes monitoring dashboard |
-| 5 | 🔜 | Pod logs + terminal viewer |
+| 4 | ✅ Done | Kubernetes monitoring dashboard + warning events |
+| 5 | ✅ Done | Live pod log streaming + Codespaces dev environment |
 | 6 | 🔜 | GitHub CI/CD integration |
 | 7 | 🔜 | HPA autoscaling |
 | 8 | 🔜 | Production deployment (AWS/GCP) |

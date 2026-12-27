@@ -6,6 +6,7 @@ import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { StatsCard } from "@/components/dashboard/StatsCard";
 import { DeploymentTable } from "@/components/dashboard/DeploymentTable";
 import { ClusterHealth } from "@/components/dashboard/ClusterHealth";
+import { EventsFeed } from "@/components/dashboard/EventsFeed";
 import { NewDeploymentForm } from "@/components/dashboard/NewDeploymentForm";
 import { useApi, seconds, type Cluster, type Deployment, type Stats } from "@/lib/api";
 
@@ -77,8 +78,9 @@ export default function DashboardPage() {
               onDelete={async (id) => { await api.deployments.delete(id); await refresh(); }}
             />
           </div>
-          <div className="lg:col-span-1">
+          <div className="space-y-6 lg:col-span-1">
             <ClusterHealth cluster={cluster} />
+            <EventsFeed events={cluster?.events ?? []} />
           </div>
         </div>
       </div>

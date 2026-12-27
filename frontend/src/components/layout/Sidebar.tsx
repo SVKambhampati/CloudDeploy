@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { UserButton, useUser } from "@clerk/nextjs";
-import { LayoutDashboard, Cloud } from "lucide-react";
+import { LayoutDashboard, Cloud, ScrollText } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const navItems = [
-  { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
+  { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard, exact: true },
+  { label: "Logs", href: "/dashboard/logs", icon: ScrollText, exact: false },
 ];
 
 export function Sidebar() {
@@ -31,8 +32,9 @@ export function Sidebar() {
         <p className="mb-2 px-2 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
           Platform
         </p>
-        {navItems.map(({ label, href, icon: Icon }) => {
-          const isActive = pathname === href || pathname.startsWith(href + "/");
+        {navItems.map(({ label, href, icon: Icon, exact }) => {
+          // Dashboard is a prefix of every page, so it only matches exactly.
+          const isActive = pathname === href || (!exact && pathname.startsWith(href + "/"));
           return (
             <Link
               key={href}
