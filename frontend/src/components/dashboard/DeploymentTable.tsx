@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Trash2, RefreshCw, ArrowUpCircle } from "lucide-react";
+import Link from "next/link";
+import { Trash2, RefreshCw, ArrowUpCircle, ScrollText } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -123,6 +124,11 @@ export function DeploymentTable({
                     <td className="px-6 py-4 text-xs text-muted-foreground">{timeAgo(dep.createdAt)}</td>
                     <td className="px-6 py-4">
                       <div className="flex items-center justify-end gap-1">
+                        <Button asChild variant="ghost" size="icon" className="h-7 w-7">
+                          <Link href={`/dashboard/logs?deployment=${dep.id}`} aria-label={`View logs for ${dep.name}`}>
+                            <ScrollText className="h-3.5 w-3.5" />
+                          </Link>
+                        </Button>
                         <Button
                           variant="ghost"
                           size="icon"

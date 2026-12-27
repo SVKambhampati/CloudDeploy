@@ -40,9 +40,27 @@ export interface Stats {
   medianRecoveryMs: number | null;
 }
 
+export interface ClusterEvent {
+  reason: string;
+  message: string;
+  object: string;
+  count: number;
+  lastSeen: string;
+}
+
 export interface Cluster {
   nodes: { name: string; ready: boolean; roles: string[]; version?: string; cpuPct: number | null; memPct: number | null }[];
   pods: { total: number; running: number; namespaces: number };
+  events: ClusterEvent[]; // recent Warning events for your deployments
+}
+
+export interface Pod {
+  name: string;
+  phase: string;
+  ready: boolean;
+  restarts: number;
+  image?: string;
+  createdAt?: string;
 }
 
 /** API client that attaches the signed-in user's Clerk session token. */
@@ -69,9 +87,12 @@ export function useApi() {
         release: (id: string, image: string) =>
           request<Release>(`/api/deployments/${id}/releases`, { method: "POST", body: JSON.stringify({ image }) }),
         delete: (id: string) => request<void>(`/api/deployments/${id}`, { method: "DELETE" }),
+        pods: (id: string) => request<Pod[]>(`/api/deployments/${id}/pods`),
       },
     };
   }, [getToken]);
 }
+
+export { API_BASE };
 
 export const seconds = (ms: number | null | undefined) => (ms == null ? "—" : `${(ms / 1000).toFixed(1)}s`);

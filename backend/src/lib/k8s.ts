@@ -1,8 +1,26 @@
 import * as k8s from "@kubernetes/client-node";
+import { Writable } from "stream";
 
 // Talks to whatever cluster the current kubeconfig points at (minikube locally, in-cluster in prod).
 const kc = new k8s.KubeConfig();
 kc.loadFromDefault();
+if (process.env.K8S_IN_DOCKER) {
+  // Backend runs in docker compose with the host's ~/.kube and ~/.minikube mounted: the host's 127.0.0.1 and
+  // absolute cert paths mean nothing in here. shortcut: skips TLS verify (cert has no host.docker.internal SAN); local dev only.
+  const fix = (p?: string) => p?.replace(/^.*\/\.minikube/, "/root/.minikube");
+  kc.loadFromOptions({
+    clusters: kc.clusters.map((c) => ({
+      ...c,
+      server: c.server.replace(/127\.0\.0\.1|localhost/, "host.docker.internal"),
+      caFile: undefined,
+      caData: undefined,
+      skipTLSVerify: true,
+    })),
+    users: kc.users.map((u) => ({ ...u, certFile: fix(u.certFile), keyFile: fix(u.keyFile) })),
+    contexts: kc.contexts,
+    currentContext: kc.currentContext,
+  });
+}
 export const core = kc.makeApiClient(k8s.CoreV1Api);
 export const apps = kc.makeApiClient(k8s.AppsV1Api);
 const objects = k8s.KubernetesObjectApi.makeApiClient(kc);
@@ -202,4 +220,60 @@ function bytes(q: string) {
   const units: Record<string, number> = { Ki: 1024, Mi: 1024 ** 2, Gi: 1024 ** 3, K: 1e3, M: 1e6, G: 1e9 };
   const m = q.match(/^(\d+)([A-Za-z]*)$/);
   return m ? parseInt(m[1]) * (units[m[2]] ?? 1) : 0;
+}
+
+export interface PodSummary {
+  name: string;
+  phase: string;
+  ready: boolean;
+  restarts: number;
+  image?: string;
+  createdAt?: string;
+}
+
+/** Pods belonging to one CloudDeploy app. */
+export async function appPods(name: string, namespace: string): Promise<PodSummary[]> {
+  const pods = await core.listNamespacedPod({ namespace, labelSelector: `app=${name}` });
+  return pods.items.map((p) => {
+    const cs = p.status?.containerStatuses ?? [];
+    return {
+      name: p.metadata!.name!,
+      phase: p.status?.phase ?? "Unknown",
+      ready: cs.length > 0 && cs.every((c) => c.ready),
+      restarts: cs.reduce((n, c) => n + c.restartCount, 0),
+      image: p.spec?.containers[0]?.image,
+      createdAt: p.metadata?.creationTimestamp?.toISOString(),
+    };
+  });
+}
+
+/** Most recent Warning events for the given apps (their Deployment, ReplicaSets and pods share the app name as prefix). */
+export async function warningEvents(namespace: string, appNames: string[], limit = 10) {
+  if (!appNames.length) return [];
+  const list = await core.listNamespacedEvent({ namespace, fieldSelector: "type=Warning" });
+  const when = (e: k8s.CoreV1Event) => new Date(e.lastTimestamp ?? e.eventTime ?? e.metadata?.creationTimestamp ?? 0);
+  return list.items
+    .filter((e) => {
+      const n = e.involvedObject?.name ?? "";
+      return appNames.some((a) => n === a || n.startsWith(`${a}-`));
+    })
+    .sort((a, b) => when(b).getTime() - when(a).getTime())
+    .slice(0, limit)
+    .map((e) => ({
+      reason: e.reason ?? "Unknown",
+      message: e.message ?? "",
+      object: `${e.involvedObject?.kind ?? ""}/${e.involvedObject?.name ?? ""}`,
+      count: e.count ?? 1,
+      lastSeen: when(e).toISOString(),
+    }));
+}
+
+/** Follows a pod's logs into `out`; abort the returned controller to stop. */
+export function followLogs(namespace: string, pod: string, tailLines: number, out: Writable) {
+  // The client pipes an internal Readable into `out` and never handles its errors: aborting makes it emit
+  // AbortError, which would crash the process. Catch it here — abort ends `out`, anything else fails it.
+  out.once("pipe", (src: NodeJS.ReadableStream) =>
+    src.on("error", (e: Error) => (e.name === "AbortError" ? out.end() : out.destroy(e)))
+  );
+  return new k8s.Log(kc).log(namespace, pod, "app", out, { follow: true, tailLines, timestamps: true });
 }

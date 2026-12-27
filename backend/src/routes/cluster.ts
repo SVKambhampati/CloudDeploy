@@ -1,15 +1,25 @@
 import { Router, Response } from "express";
 import { prisma } from "../lib/prisma";
-import { clusterSnapshot } from "../lib/k8s";
+import { clusterSnapshot, warningEvents } from "../lib/k8s";
 import { requireAuth, AuthedRequest } from "../middleware/auth";
 
 const router = Router();
 router.use(requireAuth);
 
 // GET /api/cluster — live node/pod state straight from the Kubernetes API
-router.get("/cluster", async (_req, res: Response) => {
+router.get("/cluster", async (req: AuthedRequest, res: Response) => {
   try {
-    res.json({ success: true, data: await clusterSnapshot() });
+    const user = await prisma.user.findUnique({ where: { clerkId: req.userId } });
+    const deps = user ? await prisma.deployment.findMany({ where: { userId: user.id }, select: { name: true, namespace: true } }) : [];
+    const byNs = new Map<string, string[]>();
+    for (const d of deps) byNs.set(d.namespace, [...(byNs.get(d.namespace) ?? []), d.name]);
+    const [snapshot, ...perNs] = await Promise.all([
+      clusterSnapshot(),
+      // Only the signed-in user's apps — other tenants' warnings aren't theirs to see.
+      ...[...byNs].map(([ns, names]) => warningEvents(ns, names).catch(() => [])),
+    ]);
+    const events = perNs.flat().sort((a, b) => b.lastSeen.localeCompare(a.lastSeen)).slice(0, 10);
+    res.json({ success: true, data: { ...snapshot, events } });
   } catch (e) {
     res.status(502).json({ success: false, error: `Cluster unreachable: ${(e as Error).message}` });
   }

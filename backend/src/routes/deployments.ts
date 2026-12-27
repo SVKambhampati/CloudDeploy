@@ -1,7 +1,8 @@
 import { Router, Response } from "express";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
-import { NAME_RE, rollout, teardown } from "../lib/k8s";
+import { PassThrough } from "stream";
+import { NAME_RE, appPods, followLogs, rollout, teardown } from "../lib/k8s";
 import { requireAuth, AuthedRequest } from "../middleware/auth";
 
 const router = Router();
@@ -145,6 +146,89 @@ router.post("/:id/releases", async (req: AuthedRequest, res: Response) => {
   }
   const release = await startRelease(deployment, img.data);
   res.status(202).json({ success: true, data: release });
+});
+
+// GET /api/deployments/:id/pods — the app's pods, live from the cluster
+router.get("/:id/pods", async (req: AuthedRequest, res: Response) => {
+  const deployment = await ownedDeployment(req);
+  if (!deployment) {
+    res.status(404).json({ success: false, error: "Deployment not found" });
+    return;
+  }
+  try {
+    res.json({ success: true, data: await appPods(deployment.name, deployment.namespace) });
+  } catch (e) {
+    res.status(502).json({ success: false, error: `Cluster unreachable: ${(e as Error).message}` });
+  }
+});
+
+// GET /api/deployments/:id/logs?pod=<name>&lines=200 — Server-Sent Events stream of one of the app's pods
+router.get("/:id/logs", async (req: AuthedRequest, res: Response) => {
+  const deployment = await ownedDeployment(req);
+  if (!deployment) {
+    res.status(404).json({ success: false, error: "Deployment not found" });
+    return;
+  }
+  const pod = String(req.query.pod ?? "");
+  const lines = Math.min(Math.max(parseInt(String(req.query.lines ?? "200"), 10) || 200, 1), 5000);
+  // Only stream pods that belong to this deployment — the pod name comes from the client.
+  let pods;
+  try {
+    pods = await appPods(deployment.name, deployment.namespace);
+  } catch (e) {
+    res.status(502).json({ success: false, error: `Cluster unreachable: ${(e as Error).message}` });
+    return;
+  }
+  if (!pods.some((p) => p.name === pod)) {
+    res.status(404).json({ success: false, error: "Pod not found for this deployment" });
+    return;
+  }
+
+  res.writeHead(200, {
+    "Content-Type": "text/event-stream",
+    "Cache-Control": "no-cache",
+    Connection: "keep-alive",
+    "X-Accel-Buffering": "no",
+  });
+  const send = (event: string, data: unknown) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  const heartbeat = setInterval(() => res.write(": ping\n\n"), 15_000);
+  const out = new PassThrough();
+  let partial = "";
+  out.on("data", (chunk: Buffer) => {
+    const parts = (partial + chunk.toString()).split("\n");
+    partial = parts.pop() ?? "";
+    for (const line of parts) if (line) send("line", line);
+  });
+
+  let ctrl: AbortController | undefined;
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    clearInterval(heartbeat);
+    ctrl?.abort();
+    res.end();
+  };
+  req.on("close", close);
+  out.on("end", () => {
+    if (closed) return; // we aborted because the client left
+    if (partial) send("line", partial);
+    send("end", {});
+    close();
+  });
+  out.on("error", (e: Error) => {
+    if (closed) return;
+    send("error", { message: e.message });
+    close();
+  });
+
+  try {
+    ctrl = await followLogs(deployment.namespace, pod, lines, out);
+    if (closed) ctrl.abort(); // client left while we were connecting
+  } catch (e) {
+    send("error", { message: (e as Error).message });
+    close();
+  }
 });
 
 // DELETE /api/deployments/:id — removes the Kubernetes objects, then the record
